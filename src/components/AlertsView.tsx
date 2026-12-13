@@ -1,26 +1,57 @@
-import React, { useMemo, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Clock, MapPin, Wrench, Filter } from 'lucide-react';
-import type { Alert, Pipeline } from '../types/bwssd';
+import React, { useEffect, useMemo, useState } from 'react';
+import { AlertTriangle, CheckCircle2, Clock, MapPin, Wrench, Filter, Info } from 'lucide-react';
+import type {
+  Alert,
+  DetectionThresholds,
+  MaintenanceAssignment,
+  Pipeline,
+  ZoneStatus,
+} from '../types/bwssd';
 
 interface AlertsViewProps {
   alerts: Alert[];
   pipelines: Pipeline[];
+  assignments: Record<string, MaintenanceAssignment>;
+  zoneStatuses: Record<string, ZoneStatus>;
+  thresholds: DetectionThresholds | null;
+  initialAlertId?: string | null;
   onReviewAndAssign: (alertId: string) => void;
 }
 
 export const AlertsView: React.FC<AlertsViewProps> = ({
   alerts,
   pipelines,
+  assignments,
+  zoneStatuses,
+  thresholds,
+  initialAlertId,
   onReviewAndAssign,
 }) => {
   const [statusFilter, setStatusFilter] = useState<'active' | 'resolved' | 'all'>('active');
-  const [selectedAlertId, setSelectedAlertId] = useState<string | null>(null);
+  const [selectedAlertId, setSelectedAlertId] = useState<string | null>(initialAlertId ?? null);
+
+  const requiredNormal = thresholds?.required_consecutive_normal_readings ?? 2;
+
+  useEffect(() => {
+    if (!initialAlertId) return;
+    const target = alerts.find((a) => a.id === initialAlertId);
+    if (target) {
+      setSelectedAlertId(target.id);
+      setStatusFilter(target.workflow_status === 'Resolved' ? 'resolved' : 'active');
+    }
+  }, [initialAlertId, alerts]);
 
   const pipeMap = useMemo(() => {
     const m: Record<string, Pipeline> = {};
     pipelines.forEach((p) => (m[p.id] = p));
     return m;
   }, [pipelines]);
+
+  const counts = useMemo(() => {
+    const active = alerts.filter((a) => a.workflow_status !== 'Resolved').length;
+    const resolved = alerts.filter((a) => a.workflow_status === 'Resolved').length;
+    return { active, resolved, all: alerts.length };
+  }, [alerts]);
 
   const filtered = useMemo(() => {
     return alerts.filter((a) => {
@@ -31,9 +62,12 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
   }, [alerts, statusFilter]);
 
   const selectedAlert = useMemo(
-    () => alerts.find((a) => a.id === selectedAlertId) ?? filtered[0] ?? null,
-    [alerts, selectedAlertId, filtered]
+    () => filtered.find((a) => a.id === selectedAlertId) ?? filtered[0] ?? null,
+    [filtered, selectedAlertId]
   );
+
+  const selectedAssignment = selectedAlert ? assignments[selectedAlert.id] : undefined;
+  const selectedCurrentZone = selectedAlert ? zoneStatuses[selectedAlert.pipeline_id] : undefined;
 
   return (
     <div className="space-y-5">
@@ -58,7 +92,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
                   : 'text-outline hover:text-on-surface'
               }`}
             >
-              {tab}
+              {tab} ({counts[tab]})
             </button>
           ))}
         </div>
@@ -67,9 +101,13 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
       {filtered.length === 0 ? (
         <div className="bg-surface-container-lowest rounded-2xl border border-outline-variant p-12 text-center">
           <CheckCircle2 className="w-10 h-10 text-status-normal mx-auto mb-3" />
-          <h3 className="font-display text-xl font-bold text-on-surface">No alerts in this view</h3>
+          <h3 className="font-display text-xl font-bold text-on-surface">
+            {statusFilter === 'resolved' ? 'No resolved alerts yet' : 'No active alerts'}
+          </h3>
           <p className="text-sm text-outline mt-1">
-            All monitored Indiranagar pipeline segments are operating normally.
+            {statusFilter === 'resolved'
+              ? 'Alerts move here once repair is reported complete and sensor readings verify normal.'
+              : 'All monitored Indiranagar pipeline segments are operating normally.'}
           </p>
         </div>
       ) : (
@@ -77,6 +115,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
           <div className="lg:col-span-7 space-y-3">
             {filtered.map((alert) => {
               const isSelected = selectedAlert?.id === alert.id;
+              const isResolved = alert.workflow_status === 'Resolved';
               return (
                 <button
                   key={alert.id}
@@ -92,20 +131,33 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
                     <div className="flex items-center gap-2">
                       <span
                         className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${
-                          alert.classification === 'Critical'
+                          isResolved
+                            ? 'bg-status-normal-container text-on-status-normal-container'
+                            : alert.classification === 'Critical'
                             ? 'bg-status-critical-container text-on-status-critical-container'
                             : 'bg-status-warning-container text-on-status-warning-container'
                         }`}
                       >
-                        {alert.classification}
+                        {isResolved ? 'Resolved' : alert.classification}
                       </span>
                       <span className="font-mono text-xs font-semibold text-on-surface">
                         {pipeMap[alert.pipeline_id]?.code ?? alert.pipeline_id}
                       </span>
                       <span className="text-xs text-outline capitalize">• {alert.issue_type}</span>
                     </div>
-                    <span className="px-2.5 py-0.5 rounded-md bg-surface-container text-on-surface-variant text-xs font-medium">
+                    <span
+                      className={`px-2.5 py-0.5 rounded-md text-xs font-medium ${
+                        isResolved
+                          ? 'bg-status-normal-container text-on-status-normal-container'
+                          : alert.workflow_status === 'Awaiting Verification'
+                          ? 'bg-status-warning-container text-on-status-warning-container'
+                          : 'bg-surface-container text-on-surface-variant'
+                      }`}
+                    >
                       {alert.workflow_status}
+                      {alert.workflow_status === 'Awaiting Verification'
+                        ? ` (${alert.consecutive_normal_count}/${requiredNormal})`
+                        : ''}
                     </span>
                   </div>
 
@@ -121,7 +173,9 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
                     </span>
                     <span className="inline-flex items-center gap-1">
                       <Clock className="w-3 h-3" />
-                      {new Date(alert.detected_at).toLocaleString()}
+                      {isResolved && alert.resolved_at
+                        ? `Resolved ${new Date(alert.resolved_at).toLocaleString()}`
+                        : `Detected ${new Date(alert.detected_at).toLocaleString()}`}
                     </span>
                   </div>
                 </button>
@@ -140,12 +194,59 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
                     {selectedAlert.title}
                   </h3>
                 </div>
-                <AlertTriangle
-                  className={`w-5 h-5 shrink-0 ${
-                    selectedAlert.classification === 'Critical' ? 'text-error' : 'text-status-warning'
-                  }`}
-                />
+                {selectedAlert.workflow_status === 'Resolved' ? (
+                  <CheckCircle2 className="w-5 h-5 shrink-0 text-status-normal" />
+                ) : (
+                  <AlertTriangle
+                    className={`w-5 h-5 shrink-0 ${
+                      selectedAlert.classification === 'Critical' ? 'text-error' : 'text-status-warning'
+                    }`}
+                  />
+                )}
               </div>
+
+              {selectedAlert.workflow_status === 'Resolved' && (
+                <div className="p-3.5 rounded-xl bg-status-normal-container border border-status-normal/30 text-xs text-on-status-normal-container space-y-1">
+                  <div className="font-semibold text-sm flex items-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4 text-status-normal" />
+                    Issue Verified &amp; Resolved
+                  </div>
+                  <p>
+                    {selectedAssignment?.verification_outcome ||
+                      `Verified normal after ${selectedAlert.consecutive_normal_count} consecutive normal readings.`}
+                  </p>
+                  {selectedAlert.resolved_at && (
+                    <p className="font-mono text-[11px]">
+                      Resolved at: {new Date(selectedAlert.resolved_at).toLocaleString()}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {selectedAlert.workflow_status === 'Awaiting Verification' && (
+                <div className="p-3.5 rounded-xl bg-status-warning-container border border-status-warning/30 text-xs text-on-status-warning-container space-y-1">
+                  <div className="font-semibold flex items-center gap-1.5">
+                    <Clock className="w-4 h-4" />
+                    Awaiting Sensor Verification ({selectedAlert.consecutive_normal_count} / {requiredNormal} normal readings)
+                  </div>
+                  <p>
+                    Repair reported complete. Waiting for {requiredNormal - selectedAlert.consecutive_normal_count}{' '}
+                    more normal reading(s) to automatically mark this alert as Resolved.
+                  </p>
+                </div>
+              )}
+
+              {selectedAlert.workflow_status !== 'Resolved' &&
+                selectedAlert.workflow_status !== 'Awaiting Verification' &&
+                selectedCurrentZone?.classification === 'Normal' && (
+                  <div className="p-3 rounded-xl bg-surface-container-low border border-outline-variant text-xs text-on-surface-variant flex items-start gap-2">
+                    <Info className="w-4 h-4 text-water-pipe shrink-0 mt-0.5" />
+                    <span>
+                      Current pipeline zone readings are <strong>Normal</strong>, but this alert remains{' '}
+                      <strong>{selectedAlert.workflow_status}</strong> until repair completion is reported and verified.
+                    </span>
+                  </div>
+                )}
 
               <div className="grid grid-cols-2 gap-3 text-xs">
                 <div className="p-3 rounded-lg bg-surface-container-low">

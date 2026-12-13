@@ -60,6 +60,7 @@ export function App() {
     submitSimulationReading,
     updateAlertWorkflow,
     fetchPipelineReadings,
+    verifyPipelineReading,
     markNotificationRead,
     markAllNotificationsRead,
     updateProfile,
@@ -174,29 +175,50 @@ export function App() {
                   {notifications.length === 0 ? (
                     <p className="text-xs text-outline py-6 text-center">No notifications yet.</p>
                   ) : (
-                    notifications.map((n) => (
-                      <button
-                        key={n.id}
-                        type="button"
-                        onClick={() => {
-                          markNotificationRead(n.id);
-                          setNotifOpen(false);
-                          setActiveTab('alerts');
-                        }}
-                        className={`w-full text-left py-2.5 px-2 rounded-lg hover:bg-surface-container-low transition ${
-                          !n.is_read ? 'bg-surface-container-low/60' : ''
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-semibold text-on-surface">{n.title}</span>
-                          {!n.is_read && <span className="w-2 h-2 rounded-full bg-water-pipe shrink-0" />}
-                        </div>
-                        <p className="text-[11px] text-outline mt-0.5">{n.message}</p>
-                        <span className="text-[10px] text-outline">
-                          {new Date(n.created_at).toLocaleTimeString()}
-                        </span>
-                      </button>
-                    ))
+                    notifications.map((n) => {
+                      const linkedAlert = n.alert_id
+                        ? alerts.find((a) => a.id === n.alert_id)
+                        : undefined;
+                      const isResolvedNotif =
+                        n.severity === 'success' || linkedAlert?.workflow_status === 'Resolved';
+                      return (
+                        <button
+                          key={n.id}
+                          type="button"
+                          onClick={() => {
+                            markNotificationRead(n.id);
+                            setNotifOpen(false);
+                            if (n.alert_id) setFocusedAlertId(n.alert_id);
+                            setActiveTab('alerts');
+                          }}
+                          className={`w-full text-left py-2.5 px-2 rounded-lg hover:bg-surface-container-low transition ${
+                            !n.is_read ? 'bg-surface-container-low/60' : ''
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                                isResolvedNotif
+                                  ? 'bg-status-normal-container text-on-status-normal-container'
+                                  : n.severity === 'critical'
+                                  ? 'bg-status-critical-container text-on-status-critical-container'
+                                  : 'bg-status-warning-container text-on-status-warning-container'
+                              }`}
+                            >
+                              {isResolvedNotif ? 'Resolved' : n.severity.toUpperCase()}
+                            </span>
+                            {!n.is_read && (
+                              <span className="w-2 h-2 rounded-full bg-water-pipe shrink-0" />
+                            )}
+                          </div>
+                          <div className="text-xs font-semibold text-on-surface mt-1">{n.title}</div>
+                          <p className="text-[11px] text-outline mt-0.5">{n.message}</p>
+                          <span className="text-[10px] text-outline">
+                            {new Date(n.created_at).toLocaleTimeString()}
+                          </span>
+                        </button>
+                      );
+                    })
                   )}
                 </div>
               </div>
@@ -253,6 +275,10 @@ export function App() {
           <AlertsView
             alerts={alerts}
             pipelines={pipelines}
+            assignments={assignments}
+            zoneStatuses={zoneStatuses}
+            thresholds={thresholds}
+            initialAlertId={focusedAlertId}
             onReviewAndAssign={(aid) => {
               setFocusedAlertId(aid);
               setActiveTab('maintenance');
@@ -265,6 +291,7 @@ export function App() {
             thresholds={thresholds}
             initialAlertId={focusedAlertId}
             onUpdateWorkflow={updateAlertWorkflow}
+            onVerifyReading={verifyPipelineReading}
           />
         ) : activeTab === 'settings' ? (
           <SettingsView

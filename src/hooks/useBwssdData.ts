@@ -160,11 +160,14 @@ export function useBwssdData(userId: string | undefined, isEnabled: boolean = Bo
       )
       .on(
         'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'notifications' },
+        { event: '*', schema: 'public', table: 'notifications' },
         (payload) => {
-          if (payload.new) {
+          if (payload.eventType === 'INSERT' && payload.new) {
             const n = payload.new as AppNotification;
             setNotifications((prev) => [n, ...prev].slice(0, 40));
+          } else if (payload.eventType === 'UPDATE' && payload.new) {
+            const updated = payload.new as AppNotification;
+            setNotifications((prev) => prev.map((n) => (n.id === updated.id ? updated : n)));
           }
         }
       )
@@ -302,6 +305,14 @@ export function useBwssdData(userId: string | undefined, isEnabled: boolean = Bo
     await supabase.from('notifications').update({ is_read: true }).eq('is_read', false);
   };
 
+  const verifyPipelineReading = async (pipelineId: string) => {
+    const { data, error } = await supabase.rpc('verify_pipeline_reading', {
+      p_pipeline_id: pipelineId,
+    });
+    if (error) throw error;
+    return data;
+  };
+
   const updateProfile = async (updates: Partial<UserProfile>) => {
     if (!userId) return;
     const { data, error } = await supabase
@@ -332,6 +343,7 @@ export function useBwssdData(userId: string | undefined, isEnabled: boolean = Bo
     submitSimulationReading,
     updateAlertWorkflow,
     fetchPipelineReadings,
+    verifyPipelineReading,
     markNotificationRead,
     markAllNotificationsRead,
     updateProfile,

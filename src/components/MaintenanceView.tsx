@@ -22,6 +22,7 @@ interface MaintenanceViewProps {
     notes?: string;
     progressPercent?: number;
   }) => Promise<void>;
+  onVerifyReading: (pipelineId: string) => Promise<unknown>;
 }
 
 const LIFECYCLE_STEPS: Alert['workflow_status'][] = [
@@ -39,6 +40,7 @@ export const MaintenanceView: React.FC<MaintenanceViewProps> = ({
   thresholds,
   initialAlertId,
   onUpdateWorkflow,
+  onVerifyReading,
 }) => {
   const [selectedId, setSelectedId] = useState<string | null>(initialAlertId ?? null);
   const [team, setTeam] = useState('');
@@ -46,6 +48,7 @@ export const MaintenanceView: React.FC<MaintenanceViewProps> = ({
   const [notes, setNotes] = useState('');
   const [progress, setProgress] = useState(0);
   const [saving, setSaving] = useState(false);
+  const [verifying, setVerifying] = useState(false);
 
   const selectedAlert = alerts.find((a) => a.id === selectedId) ?? alerts[0] ?? null;
   const selectedAssignment = selectedAlert ? assignments[selectedAlert.id] : undefined;
@@ -189,15 +192,36 @@ export const MaintenanceView: React.FC<MaintenanceViewProps> = ({
 
               {/* Verification Status Banner */}
               {selectedAlert.workflow_status === 'Awaiting Verification' && (
-                <div className="p-4 rounded-xl bg-status-warning-container border border-status-warning/30 space-y-1.5">
-                  <div className="flex items-center gap-2 text-sm font-semibold text-on-status-warning-container">
-                    <Clock className="w-4 h-4" />
-                    Awaiting Sensor Verification ({selectedAlert.consecutive_normal_count} / {requiredNormal} normal readings)
+                <div className="p-4 rounded-xl bg-status-warning-container border border-status-warning/30 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-2 text-sm font-semibold text-on-status-warning-container">
+                      <Clock className="w-4 h-4" />
+                      Awaiting Sensor Verification ({selectedAlert.consecutive_normal_count} / {requiredNormal} normal readings)
+                    </div>
+                    <button
+                      type="button"
+                      disabled={verifying}
+                      onClick={async () => {
+                        setVerifying(true);
+                        try {
+                          await onVerifyReading(selectedAlert.pipeline_id);
+                        } finally {
+                          setVerifying(false);
+                        }
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-status-normal text-white text-xs font-semibold inline-flex items-center gap-1.5 hover:opacity-95 disabled:opacity-60"
+                    >
+                      {verifying ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                      )}
+                      Run Sensor Verification Check
+                    </button>
                   </div>
                   <p className="text-xs text-on-status-warning-container">
-                    Repair has been reported complete. The pipeline remains open until {requiredNormal}{' '}
-                    consecutive normal sensor readings (from the 30-min cycle or Hardware Simulation)
-                    confirm normal flow, pressure, and vibration.
+                    Repair has been reported complete. The issue resolves automatically once {requiredNormal}{' '}
+                    consecutive normal sensor readings confirm normal flow, pressure, and vibration.
                   </p>
                   {selectedAssignment?.verification_outcome && (
                     <p className="text-xs font-mono font-semibold text-error pt-1">
