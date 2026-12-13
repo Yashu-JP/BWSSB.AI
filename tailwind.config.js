@@ -1,0 +1,41 @@
+/** @type {import('tailwindcss').Config} */
+export default {
+  content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
+  theme: {
+    extend: {
+      colors: {
+        primary: '#745a43',
+        'on-primary': '#FFFFFF',
+        secondary: '#cfc2b5',
+        'on-secondary': '#211A12',
+        surface: '#f2ece9',
+        'on-surface': '#291806',
+        'on-surface-variant': '#5A422D',
+        'surface-container-lowest': '#FFFBFF',
+        'surface-container-low': '#F6EFEC',
+        'surface-container': '#E7E1DE',
+        outline: '#80756A',
+        'outline-variant': '#D1C4B7',
+        error: '#BA1A1A',
+        'on-error': '#FFFFFF',
+        'status-normal': '#2E6B45',
+        'status-normal-container': '#E4F1E8',
+        'on-status-normal-container': '#163B24',
+        'status-warning': '#8C5800',
+        'status-warning-container': '#F9EEDB',
+        'on-status-warning-container': '#4A2E00',
+        'status-critical-container': '#FCE8E6',
+        'on-status-critical-container': '#690005',
+        'water-pipe': '#2B7A9B',
+      },
+      fontFamily: {
+        display: ['"Afacad Flux"', 'sans-serif'],
+        headline: ['"Afacad Flux"', 'sans-serif'],
+        title: ['"Instrument Sans"', 'sans-serif'],
+        body: ['"Instrument Sans"', 'sans-serif'],
+        mono: ['"Source Code Pro"', 'monospace'],
+      },
+    },
+  },
+  plugins: [],
+};
